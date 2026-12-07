@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Anatomía de una petición web segura</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono&display=swap">
+<style>
+:root{--bg:#f6f8fb;--sf:#fff;--ink:#14213d;--mut:#55627a;--ln:#d5dce8;--ac:#1f5fd6;--ok:#12805c;--wn:#a85a06;--er:#b6322a;--cd:#0f1b33;--cf:#d8e4ff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1626;--sf:#16233b;--ink:#e6ecf7;--mut:#9aa8c2;--ln:#2a3a58;--ac:#6ea0ff;--ok:#4cc79a;--wn:#f0a24a;--er:#ff7f76;--cd:#0a1120;--cf:#d8e4ff}}
+:root[data-theme="dark"]{--bg:#0e1626;--sf:#16233b;--ink:#e6ecf7;--mut:#9aa8c2;--ln:#2a3a58;--ac:#6ea0ff;--ok:#4cc79a;--wn:#f0a24a;--er:#ff7f76;--cd:#0a1120;--cf:#d8e4ff}
+*{box-sizing:border-box}html{scroll-padding-top:12px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans",system-ui,sans-serif}
+main,header,nav,footer{max-width:900px;margin:0 auto;padding:0 20px}
+h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.1;margin:32px 0 12px;letter-spacing:-.02em}
+h2{font-size:1.6rem;margin:0 0 8px}h3{font-size:1.05rem;margin:20px 0 6px}
+p{max-width:68ch}.mut{color:var(--mut)}
+nav{display:flex;flex-wrap:wrap;gap:6px 14px;padding-top:14px;padding-bottom:14px;border-bottom:1px solid var(--ln)}
+nav a{color:var(--ac);text-decoration:none;font-weight:600;font-size:.95rem}
+nav a:hover,nav a:focus-visible{text-decoration:underline}
+section{padding:44px 0 8px;border-bottom:1px solid var(--ln)}
+code,pre,.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.86rem}
+pre{background:var(--cd);color:var(--cf);padding:14px;border-radius:6px;overflow-x:auto;margin:8px 0}
+.sim{background:var(--sf);border:1px solid var(--ln);border-radius:8px;padding:16px;margin:20px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:12px}
+select,button{font:inherit;padding:6px 10px;border:1px solid var(--ln);border-radius:6px;background:var(--bg);color:var(--ink)}
+button{cursor:pointer;background:var(--ac);color:#fff;border-color:var(--ac)}
+button.alt{background:var(--bg);color:var(--ink);border-color:var(--ln)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+.badge{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:600;color:#fff}
+.s2{background:var(--ok)}.s3{background:var(--wn)}.s4,.s5{background:var(--er)}
+.sc{overflow-x:auto;margin:10px 0}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:.92rem}
+th,td{border:1px solid var(--ln);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--sf)}
+.tree{background:var(--sf);border:1px solid var(--ln);border-radius:8px;padding:12px;white-space:pre;overflow-x:auto}
+.note{border-left:4px solid var(--ac);padding:6px 14px;background:var(--sf);margin:14px 0}
+label.ck{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--ln);cursor:pointer}
+.bar{height:10px;background:var(--ln);border-radius:5px;overflow:hidden;margin:10px 0}
+.bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .25s}
+.q{margin:16px 0}.q button{display:block;width:100%;text-align:left;margin:6px 0;background:var(--sf);color:var(--ink);border-color:var(--ln)}
+.q button.good{border-color:var(--ok);background:var(--ok);color:#fff}.q button.bad{border-color:var(--er);background:var(--er);color:#fff}
+footer{padding:30px 20px 50px;color:var(--mut);font-size:.9rem}
+</style>
+</head>
+<body>
+<header>
+<h1>Anatomía de una petición web segura</h1>
+<p class="mut">Una app de salud ficticia, HealthPulse, sirve de hilo conductor: cómo se diseña con seguridad, cómo viaja por HTTP/HTTPS, cómo cambia el DOM y cómo un programa en Python extrae sus datos.</p>
+</header>
+<nav aria-label="Secciones">
+<a href="#sdlc">Diseño seguro</a><a href="#normas">Normas</a><a href="#caso">Caso HealthPulse</a><a href="#http">HTTP y HTTPS</a><a href="#dom">DOM y red</a><a href="#scraper">Scraper</a><a href="#quiz">Quiz</a><a href="#glosario">Glosario</a>
+</nav>
+<main>
+
+<section id="http" style="border-top:0">
+<h2>Prueba una petición</h2>
+<p>Elige método y ruta, y mira qué responde el servidor de HealthPulse. Cambia cada opción y observa el código de estado.</p>
+<div class="sim">
+<div class="row">
+<label>Método <select id="m"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select></label>
+<label>Ruta <select id="p"><option value="/pacientes">/pacientes</option><option value="/pacientes/7">/pacientes/7</option><option value="/admin">/admin</option><option value="/viejo">/viejo</option><option value="/fantasma">/fantasma</option><option value="/error">/error</option></select></label>
+<label><input type="checkbox" id="s" checked> HTTPS</label>
+<label><input type="checkbox" id="t"> Enviar token</label>
+<button id="go">Enviar</button>
+</div>
+<div class="grid"><div><strong>Petición</strong><pre id="rq"></pre></div><div><strong>Respuesta</strong><pre id="rs"></pre></div></div>
+<p><span id="bd" class="badge s2">—</span> <span id="ex"></span></p>
+</div>
+
+<h3>Partes de una petición y una respuesta</h3>
+<p>La petición lleva método, URI, versión, encabezados y, a veces, cuerpo. La respuesta lleva versión, código de estado, encabezados y cuerpo. En el simulador puedes ver cada parte por separado.</p>
+<h3>Métodos HTTP</h3>
+<div class="sc"><table><tr><th>Método</th><th>Para qué sirve</th><th>Seguro</th><th>Idempotente</th><th>Cuerpo</th></tr>
+<tr><td>GET</td><td>Leer un recurso</td><td>Sí</td><td>Sí</td><td>No</td></tr>
+<tr><td>POST</td><td>Crear o procesar datos</td><td>No</td><td>No</td><td>Sí</td></tr>
+<tr><td>PUT</td><td>Reemplazar un recurso completo</td><td>No</td><td>Sí</td><td>Sí</td></tr>
+<tr><td>PATCH</td><td>Modificar parte de un recurso</td><td>No</td><td>No necesariamente</td><td>Sí</td></tr>
+<tr><td>DELETE</td><td>Eliminar un recurso</td><td>No</td><td>Sí</td><td>Opcional</td></tr>
+<tr><td>HEAD</td><td>Como GET, pero solo encabezados</td><td>Sí</td><td>Sí</td><td>No</td></tr>
+<tr><td>OPTIONS</td><td>Consultar qué métodos acepta el servidor</td><td>Sí</td><td>Sí</td><td>No</td></tr></table></div>
+<h3>Códigos de estado</h3>
+<div class="sc"><table><tr><th>Familia</th><th>Significado</th><th>Ejemplos</th></tr>
+<tr><td>2xx</td><td>Éxito</td><td>200 OK, 201 Created, 204 No Content</td></tr>
+<tr><td>3xx</td><td>Redirección</td><td>301 Moved Permanently, 302 Found, 304 Not Modified</td></tr>
+<tr><td>4xx</td><td>Error del cliente</td><td>400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 405 Method Not Allowed</td></tr>
+<tr><td>5xx</td><td>Error del servidor</td><td>500 Internal Server Error, 502 Bad Gateway, 503 Service Unavailable</td></tr></table></div>
+<h3>HTTPS y TLS</h3>
+<p>HTTPS es HTTP dentro de un canal TLS. TLS cifra los datos para que nadie en el camino los lea, autentica al servidor con un certificado digital firmado por una autoridad certificadora y verifica la integridad para detectar alteraciones. Para datos de salud o credenciales, es el mínimo indispensable.</p>
+<h3>Flujo cliente-servidor</h3>
+<pre>Cliente ──(1) handshake TLS: certificado, claves──▶ Servidor
+Cliente ──(2) Solicitud: método + URI + headers + body──▶ Servidor
+Servidor ──(3) Procesamiento: autenticación, validación, lógica, BD──┐
+Cliente ◀──(4) Respuesta: código + headers + body── Servidor ◀─────┘</pre>
+</section>
+
+<section id="sdlc">
+<h2>Diseño seguro: del SDLC al S-SDLC</h2>
+<p>En el SDLC tradicional la seguridad suele llegar al final. En el S-SDLC cada fase tiene un punto de control (gateway) que bloquea el avance si no se cumple.</p>
+<div class="sc"><table><tr><th>Fase</th><th>Objetivo</th><th>Actividad de seguridad (gateway)</th><th>Rol clave</th></tr>
+<tr><td>Requisitos</td><td>Definir qué debe hacer el sistema</td><td>Requisitos de seguridad y privacidad, clasificación de datos</td><td>Analista, DPO</td></tr>
+<tr><td>Diseño</td><td>Definir la arquitectura</td><td>Modelado de amenazas, privacidad por diseño</td><td>Arquitecto</td></tr>
+<tr><td>Codificación</td><td>Construir</td><td>Estándares de código seguro, revisión por pares, análisis estático (SAST)</td><td>Desarrollador</td></tr>
+<tr><td>Pruebas</td><td>Verificar</td><td>Pruebas dinámicas (DAST), análisis de dependencias, pentest</td><td>QA, equipo de seguridad</td></tr>
+<tr><td>Despliegue</td><td>Poner en producción</td><td>Configuración endurecida, gestión de secretos, HTTPS</td><td>DevOps</td></tr>
+<tr><td>Mantenimiento</td><td>Operar y corregir</td><td>Monitoreo, parches, respuesta a incidentes</td><td>Operaciones, SOC</td></tr></table></div>
+<div class="note">Corregir una falla en diseño cuesta una conversación y un diagrama. Corregirla en producción cuesta un incidente: parches urgentes, caída del servicio, posibles sanciones y pérdida de confianza.</div>
+</section>
+
+<section id="normas">
+<h2>Normas que se convierten en código</h2>
+<div class="sc"><table><tr><th>Control</th><th>Qué exige</th><th>Cómo se ve en el sistema</th></tr>
+<tr><td>ISO 27001 A.5.15 / NIST AC-3</td><td>Control de acceso</td><td>Roles y token en cada endpoint (prueba <code>/admin</code> arriba)</td></tr>
+<tr><td>ISO A.8.24 / NIST SC-8</td><td>Criptografía y protección en tránsito</td><td>TLS obligatorio, redirección de HTTP a HTTPS</td></tr>
+<tr><td>ISO A.8.25 / NIST SA-8</td><td>Desarrollo seguro, principios de diseño</td><td>Modelado de amenazas, mínimo privilegio</td></tr>
+<tr><td>ISO A.8.28</td><td>Codificación segura</td><td>Validación de entradas, errores sin datos internos</td></tr></table></div>
+<h3>GDPR frente a LFPDPPP</h3>
+<div class="sc"><table><tr><th>Tema</th><th>GDPR (Europa)</th><th>LFPDPPP (México)</th></tr>
+<tr><td>Privacidad por diseño</td><td>Art. 25: obligación explícita, y por defecto la opción más privada</td><td>No usa ese término, pero exige medidas de seguridad y el principio de responsabilidad</td></tr>
+<tr><td>Consentimiento</td><td>Libre, específico, informado e inequívoco; explícito para datos sensibles</td><td>Tácito por regla general; expreso para datos sensibles como los de salud (Art. 8)</td></tr>
+<tr><td>Brechas</td><td>Notificar a la autoridad en 72 horas, y a los afectados si hay riesgo alto</td><td>Informar al titular cuando la vulneración afecte sus derechos patrimoniales o morales</td></tr></table></div>
+<p class="mut">Verifica los artículos y plazos en las fuentes oficiales antes de citarlos en tu reporte.</p>
+</section>
+
+<section id="caso">
+<h2>Caso HealthPulse: tu Canvas de cumplimiento</h2>
+<p>Marca lo que tu arquitectura ya cumple. Cada punto responde a un control de las secciones anteriores.</p>
+<div class="bar"><i id="pb"></i></div><p id="pt" class="mut"></p>
+<div id="ck"></div>
+<div class="note">Evento disruptivo: ¿qué pasa si se filtra la base de datos? Tu plan debe incluir contención, notificación y corrección de la arquitectura. Defiéndelo en 3 minutos.</div>
+</section>
+
+<section id="dom">
+<h2>DOM y tráfico de red</h2>
+<p>El DOM es el árbol de objetos que el navegador construye a partir del HTML. Cada etiqueta es un nodo: tiene padre, hijos y hermanos.</p>
+<div class="tree">html
+└── body
+    ├── header           (hermano de main y footer)
+    ├── main
+    │   ├── section#pacientes
+    │   │   └── ul.lista  ← aquí se insertan los datos
+    │   └── div
+    └── footer</div>
+<p>Al cargar la página, un script llama a <code>fetch("/api/pacientes")</code>. En la pestaña Network aparece una solicitud tipo Fetch/XHR con método, código de estado, encabezados y un cuerpo JSON. El script recorre ese JSON y crea elementos <code>li</code> dentro de la lista. La respuesta del servidor es lo que modifica el DOM.</p>
+<pre>fetch("/api/pacientes")
+  .then(r =&gt; r.json())
+  .then(datos =&gt; datos.forEach(p =&gt; {
+    const li = document.createElement("li");
+    li.textContent = p.nombre;
+    document.querySelector(".lista").append(li);
+  }));</pre>
+<p>Ese mismo JSON es lo que un scraper puede consumir directamente, sin analizar el HTML.</p>
+</section>
+
+<section id="scraper">
+<h2>Scraper en Python, de básico a modular</h2>
+<pre>import requests
+from bs4 import BeautifulSoup
+
+r = requests.get(url, headers={"User-Agent": "practica-escolar"}, timeout=10)
+r.raise_for_status()
+soup = BeautifulSoup(r.text, "html.parser")
+for a in soup.find_all("a"):
+    print(a.get_text(strip=True), a.get("href"))</pre>
+<p><code>requests.get()</code> hace la petición, los headers identifican al cliente, <code>BeautifulSoup</code> convierte el HTML en un árbol, <code>find_all("a")</code> encuentra los enlaces, <code>get_text()</code> da su texto y <code>get("href")</code> su destino.</p>
+<h3>Arquitectura para varias fuentes</h3>
+<pre>proyecto/
+├── main.py          # menú y flujo, sin lógica de ninguna fuente
+├── config.py
+├── db.py            # SQLite, sin duplicados (UNIQUE), log de ejecuciones
+├── utils.py
+└── sources/
+    ├── base.py          # clase Source: fetch(), parse(), normalize()
+    ├── __init__.py      # REGISTRO = {"1": ScrapingSandbox, "2": OpenLibrary}
+    ├── scrapingsandbox.py
+    └── openlibrary.py</pre>
+<p>Para sumar una tercera fuente se crea un archivo en <code>sources/</code> y se registra. <code>main.py</code>, <code>db.py</code> y <code>utils.py</code> no cambian. Usa solo sitios públicos, respeta sus términos y no hagas solicitudes masivas.</p>
+</section>
+
+<section id="quiz">
+<h2>Ponte a prueba</h2>
+<div id="qz"></div><p id="qs" class="mut"></p>
+</section>
+
+<section id="glosario" style="border-bottom:0">
+<h2>Glosario</h2>
+<div class="sc"><table><tr><th>Sigla</th><th>Significado</th></tr>
+<tr><td>SDLC / S-SDLC</td><td>Ciclo de vida del desarrollo de software / versión segura</td></tr>
+<tr><td>DPO</td><td>Delegado de protección de datos</td></tr>
+<tr><td>DOM</td><td>Document Object Model, árbol de nodos de la página</td></tr>
+<tr><td>XHR / Fetch</td><td>Mecanismos del navegador para pedir datos sin recargar la página</td></tr>
+<tr><td>TLS</td><td>Transport Layer Security, sucesor de SSL</td></tr>
+<tr><td>SAST / DAST</td><td>Análisis de seguridad estático / dinámico</td></tr>
+<tr><td>GDPR</td><td>Reglamento General de Protección de Datos (UE)</td></tr>
+<tr><td>LFPDPPP</td><td>Ley Federal de Protección de Datos Personales en Posesión de los Particulares (México)</td></tr>
+<tr><td>ISO 27001 / NIST SP 800-53</td><td>Estándares de gestión y catálogo de controles de seguridad</td></tr></table></div>
+</section>
+</main>
+<footer>Material didáctico de la materia TAD. Los datos de HealthPulse son ficticios.</footer>
+
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var BODY={POST:1,PUT:1,PATCH:1};
+function resp(m,p,tok){
+ if(p==="/error")return[500,"Internal Server Error","Falla del servidor, no de la petición. Debe registrarse sin exponer detalles internos (ISO A.8.28)."];
+ if(p==="/viejo")return[301,"Moved Permanently","El recurso cambió de lugar. El encabezado Location apunta a /pacientes."];
+ if(p==="/fantasma")return[404,"Not Found","La ruta no existe. Es un error del cliente."];
+ if(p==="/admin"&&!tok)return[401,"Unauthorized","Falta autenticación. Es el control de acceso (NIST AC-3) funcionando."];
+ if(m==="OPTIONS")return[204,"No Content","El servidor anuncia los métodos que acepta en el encabezado Allow."];
+ var ok={"/pacientes":["GET","HEAD","POST"],"/pacientes/7":["GET","HEAD","PUT","PATCH","DELETE"],"/admin":["GET","HEAD"]}[p];
+ if(ok.indexOf(m)<0)return[405,"Method Not Allowed","Esa ruta existe, pero no acepta "+m+". Acepta: "+ok.join(", ")+"."];
+ if(m==="POST")return[201,"Created","Se creó el recurso. Con datos de salud, antes se requiere consentimiento expreso."];
+ if(m==="DELETE")return[204,"No Content","Eliminado, sin cuerpo en la respuesta."];
+ if(m==="HEAD")return[200,"OK","Solo encabezados: la respuesta no trae cuerpo."];
+ return[200,"OK",m==="GET"?"Lectura correcta del recurso.":"Recurso modificado correctamente."];
+}
+function send(){
+ var m=$("m").value,p=$("p").value,s=$("s").checked,t=$("t").checked,b=BODY[m];
+ var rq=m+" "+p+" HTTP/1.1\nHost: healthpulse.local\nAccept: application/json\n"+(t?"Authorization: Bearer ****\n":"")+(b?"Content-Type: application/json\n\n{\"nombre\":\"Ana\"}":"");
+ var r=resp(m,p,t),c=r[0];
+ var rs="HTTP/1.1 "+c+" "+r[1]+"\nContent-Type: application/json\n"+(c===301?"Location: /pacientes\n":"")+(m==="OPTIONS"?"Allow: GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS\n":"")+(s?"Strict-Transport-Security: max-age=31536000\n":"")+(m==="HEAD"||c===204?"":"\n{\"estado\":"+c+"}");
+ $("rq").textContent=(s?"[TLS cifrado] ":"[TEXTO PLANO] ")+"\n"+rq;
+ $("rs").textContent=rs;
+ var bd=$("bd");bd.textContent=c+" "+r[1];bd.className="badge s"+String(c)[0];
+ $("ex").textContent=r[2]+(s?"":" Sin HTTPS, cualquiera en la red puede leer y alterar esto (NIST SC-8).");
+}
+$("go").onclick=send;send();
+
+var items=["Los datos de salud se guardan solo con consentimiento expreso (LFPDPPP Art. 8)","La opción por defecto es la más privada (GDPR Art. 25)","Todo el tráfico viaja por HTTPS/TLS (ISO A.8.24, NIST SC-8)","Cada endpoint verifica quién puede acceder (ISO A.5.15, NIST AC-3)","Hay modelado de amenazas desde el diseño (ISO A.8.25, NIST SA-8)","Las entradas se validan y los errores no filtran datos (ISO A.8.28)","Existe un plan de respuesta y notificación de brechas"];
+var box=$("ck");
+items.forEach(function(t){var l=document.createElement("label");l.className="ck";var i=document.createElement("input");i.type="checkbox";i.onchange=upd;var s=document.createElement("span");s.textContent=t;l.append(i,s);box.append(l)});
+function upd(){var n=box.querySelectorAll("input:checked").length;$("pb").style.width=(n/items.length*100)+"%";$("pt").textContent=n+" de "+items.length+" controles cubiertos"+(n===items.length?". Tu arquitectura está lista para el spitch.":".")}
+upd();
+
+var Q=[
+["¿Qué familia de códigos indica un error del cliente?",["2xx","3xx","4xx","5xx"],2],
+["¿Qué método HTTP es idempotente y sirve para reemplazar un recurso completo?",["POST","PUT","PATCH","OPTIONS"],1],
+["¿Qué aporta TLS además del cifrado?",["Velocidad","Autenticación del servidor e integridad","Compresión","Cachés"],1],
+["¿Qué exige la LFPDPPP para datos de salud?",["Consentimiento tácito","Ningún consentimiento","Consentimiento expreso","Solo un aviso"],2],
+["¿Qué debe hacer main.py en el scraper modular?",["Contener la lógica de cada fuente","Coordinar el flujo sin lógica específica de fuentes","Conectarse a SQLite con SQL de cada sitio","Guardar el HTML crudo"],1]];
+var sc=0,done=0,qz=$("qz");
+Q.forEach(function(q){var d=document.createElement("div");d.className="q";var h=document.createElement("strong");h.textContent=q[0];d.append(h);var bs=[];
+ q[1].forEach(function(o,k){var b=document.createElement("button");b.className="alt";b.textContent=o;b.onclick=function(){bs.forEach(function(x){x.disabled=true});b.className=k===q[2]?"good":"bad";bs[q[2]].className="good";if(k===q[2])sc++;done++;$("qs").textContent="Respondidas: "+done+" de "+Q.length+". Aciertos: "+sc+"."};bs.push(b);d.append(b)});
+ qz.append(d)});
+})();
+</script>
+</body>
+</html>
